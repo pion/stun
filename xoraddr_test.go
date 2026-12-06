@@ -85,6 +85,32 @@ func TestXORMappedAddress_GetFrom(t *testing.T) {
 		addr := new(XORMappedAddress)
 		assert.ErrorIs(t, addr.GetFrom(m), io.ErrUnexpectedEOF, "short value should return io.ErrUnexpectedEOF, not panic")
 	})
+	t.Run("NonZeroReservedBits", func(t *testing.T) {
+		// RFC 5389 Section 15.2 / RFC 8489 Section 14.2:
+		// The first 8 bits of XOR-MAPPED-ADDRESS MUST be ignored by receivers.
+		for _, tc := range []struct {
+			name string
+			ip   net.IP
+		}{
+			{"IPv4", net.ParseIP("213.141.156.236")},
+			{"IPv6", net.ParseIP("fe80::dc2b:44ff:fe20:6009")},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				m := New()
+				copy(m.TransactionID[:], transactionID)
+				want := &XORMappedAddress{IP: tc.ip, Port: 48583}
+				assert.NoError(t, want.AddTo(m))
+				v, ok := m.Attributes.Get(AttrXORMappedAddress)
+				assert.True(t, ok)
+				assert.Equal(t, byte(0), v.Value[0])
+				v.Value[0] = 0xab
+				got := new(XORMappedAddress)
+				assert.NoError(t, got.GetFrom(m))
+				assert.Truef(t, got.IP.Equal(want.IP), "got bad IP: %v", got.IP)
+				assert.Equal(t, want.Port, got.Port)
+			})
+		}
+	})
 }
 
 func TestXORMappedAddress_GetFrom_Invalid(t *testing.T) {
