@@ -99,3 +99,19 @@ func TestParseURL(t *testing.T) {
 		}
 	})
 }
+
+func TestURIAddr(t *testing.T) {
+	for _, test := range []struct {
+		in, addr string
+	}{
+		{"stun:example.org", "example.org:3478"},
+		{"stuns:example.org", "example.org:5349"},
+		{"turn:example.org:1234?transport=tcp", "example.org:1234"},
+		{"stun:192.0.2.1:3478", "192.0.2.1:3478"},
+		{"stun:[2001:db8::1]:3478", "[2001:db8::1]:3478"},
+	} {
+		uri, err := ParseURI(test.in)
+		assert.NoError(t, err, test.in)
+		assert.Equal(t, test.addr, uri.Addr(), test.in)
+	}
+}

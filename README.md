@@ -40,7 +40,7 @@ func main() {
 	}
 
 	// Creating a "connection" to STUN server.
-	c, err := stun.DialURI(u)
+	c, err := stun.Dial("udp", u.Addr())
 	if err != nil {
 		panic(err)
 	}

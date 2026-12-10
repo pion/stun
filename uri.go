@@ -262,3 +262,9 @@ func (u URI) String() string {
 func (u URI) IsSecure() bool {
 	return u.Scheme == SchemeTypeSTUNS || u.Scheme == SchemeTypeTURNS
 }
+
+// Addr returns the host and port of the URI as "host:port", with IPv6 hosts
+// in brackets. It can be passed to Dial, net.Dial, tls.Dial or a DTLS dialer.
+func (u URI) Addr() string {
+	return net.JoinHostPort(u.Host, strconv.Itoa(u.Port))
+}

@@ -4,26 +4,18 @@
 package stun
 
 import (
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"runtime"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/pion/dtls/v4"
 	"github.com/pion/logging"
-	"github.com/pion/transport/v5"
-	"github.com/pion/transport/v5/stdnet"
 )
-
-// ErrUnsupportedURI is an error thrown if the user passes an unsupported STUN or TURN URI.
-var ErrUnsupportedURI = fmt.Errorf("invalid schema or transport")
 
 // Dial connects to the address on the named network and then
 // initializes Client on that connection, returning error if any.
@@ -31,121 +23,6 @@ func Dial(network, address string) (*Client, error) {
 	conn, err := net.Dial(network, address) //nolint: noctx
 	if err != nil {
 		return nil, err
-	}
-
-	return NewClient(conn)
-}
-
-type dialConfig struct {
-	dtlsOptions []dtls.ClientOption
-	tlsConfig   *tls.Config
-	net         transport.Net
-}
-
-// DialOption configures a connection opened by DialURI.
-type DialOption func(*dialConfig)
-
-// WithTLSConfig sets the TLS configuration. A nil configuration uses TLS defaults.
-// DialURI clones the configuration before setting ServerName to the URI host.
-func WithTLSConfig(config *tls.Config) DialOption {
-	return func(cfg *dialConfig) {
-		cfg.tlsConfig = config
-	}
-}
-
-// WithDTLSOptions appends DTLS client options.
-// DialURI sets the server name to the URI host after applying these options.
-func WithDTLSOptions(options ...dtls.ClientOption) DialOption {
-	return func(cfg *dialConfig) {
-		cfg.dtlsOptions = append(cfg.dtlsOptions, options...)
-	}
-}
-
-// WithNet sets the network used by DialURI. A nil network uses the standard network.
-func WithNet(network transport.Net) DialOption {
-	return func(cfg *dialConfig) {
-		cfg.net = network
-	}
-}
-
-// DialURI connect to the STUN/TURN URI and then
-// initializes Client on that connection, returning error if any.
-func DialURI(uri *URI, options ...DialOption) (*Client, error) { //nolint:cyclop
-	cfg := &dialConfig{}
-	for _, option := range options {
-		if option == nil {
-			continue
-		}
-
-		option(cfg)
-	}
-
-	var conn Connection
-	var err error
-
-	nw := cfg.net
-	if nw == nil {
-		nw, err = stdnet.NewNet()
-		if err != nil {
-			return nil, fmt.Errorf("failed to create net: %w", err)
-		}
-	}
-
-	addr := net.JoinHostPort(uri.Host, strconv.Itoa(uri.Port))
-
-	switch {
-	case uri.Scheme == SchemeTypeSTUN:
-		if conn, err = nw.Dial("udp", addr); err != nil {
-			return nil, fmt.Errorf("failed to listen: %w", err)
-		}
-
-	case uri.Scheme == SchemeTypeTURN:
-		network := "udp" //nolint:goconst
-		if uri.Proto == ProtoTypeTCP {
-			network = "tcp" //nolint:goconst
-		}
-
-		if conn, err = nw.Dial(network, addr); err != nil {
-			return nil, fmt.Errorf("failed to dial: %w", err)
-		}
-
-	case uri.Scheme == SchemeTypeTURNS && uri.Proto == ProtoTypeUDP:
-		udpAddr, err := net.ResolveUDPAddr("udp", addr)
-		if err != nil {
-			return nil, fmt.Errorf("failed to resolve UDPAddr: %w", err)
-		}
-
-		udpConn, err := nw.DialUDP("udp", nil, udpAddr)
-		if err != nil {
-			return nil, fmt.Errorf("failed to dial: %w", err)
-		}
-
-		dtlsOptions := append([]dtls.ClientOption{}, cfg.dtlsOptions...)
-		dtlsOptions = append(dtlsOptions, dtls.WithServerName(uri.Host))
-		dtlsConn, err := dtls.Client(udpConn, udpConn.RemoteAddr(), dtlsOptions...)
-		if err != nil {
-			_ = udpConn.Close()
-
-			return nil, fmt.Errorf("failed to connect to '%s': %w", addr, err)
-		}
-		conn = dtlsConn
-
-	case (uri.Scheme == SchemeTypeTURNS || uri.Scheme == SchemeTypeSTUNS) && uri.Proto == ProtoTypeTCP:
-		tlsCfg := &tls.Config{} //nolint:gosec
-		if cfg.tlsConfig != nil {
-			tlsCfg = cfg.tlsConfig.Clone()
-		}
-		tlsCfg.ServerName = uri.Host
-
-		tcpConn, err := nw.Dial("tcp", addr)
-		if err != nil {
-			return nil, fmt.Errorf("failed to dial: %w", err)
-		}
-
-		conn = tls.Client(tcpConn, tlsCfg)
-
-	default:
-		return nil, ErrUnsupportedURI
 	}
 
 	return NewClient(conn)

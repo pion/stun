@@ -30,8 +30,12 @@ func main() {
 		log.Fatalf("Invalid URI '%s': %s", uriStr, err)
 	}
 
+	if uri.IsSecure() || uri.Proto != stun.ProtoTypeUDP {
+		log.Fatalf("Unsupported URI '%s': only UDP without TLS or DTLS is supported", uriStr)
+	}
+
 	// we only try the first address, so restrict ourselves to IPv4
-	client, err := stun.DialURI(uri)
+	client, err := stun.Dial("udp4", uri.Addr())
 	if err != nil {
 		log.Fatalf("Failed to dial: %s", err)
 	}
