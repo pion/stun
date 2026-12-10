@@ -94,7 +94,9 @@ func (a *XORMappedAddress) GetFromAs(msg *Message, attr AttrType) error {
 	if len(value) <= 4 {
 		return io.ErrUnexpectedEOF
 	}
-	family := bin.Uint16(value[0:2])
+	// RFC 5389 Section 15.2 / RFC 8489 Section 14.2: the first 8 bits MUST be
+	// ignored by receivers; the address family is encoded in the second byte.
+	family := uint16(value[1])
 	if family != familyIPv6 && family != familyIPv4 {
 		return newDecodeErr("xor-mapped address", "family",
 			fmt.Sprintf("bad value %d", family),
