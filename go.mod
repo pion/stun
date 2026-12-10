@@ -4,7 +4,7 @@ go 1.24.0
 
 require (
 	github.com/pion/logging v0.2.4
-	github.com/pion/transport/v5 v5.1.6
+	github.com/pion/transport/v5 v5.1.7
 	github.com/stretchr/testify v1.12.1
 )
 
